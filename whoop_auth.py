@@ -9,7 +9,8 @@ normal Chrome window (mac-login/whoop-login.mjs), and the script keeps that logi
 - WHOOP replaces the refresh token on every use, so the new one is written to
   data/raw/auth.json before anything else happens. That file only ever leaves the
   machine inside the encrypted vault (see vault.py), never in git.
-- when WHOOP ends the login, one GitHub issue asks the owner to sign in again
+- when WHOOP ends the login, LoginExpired is raised and the dashboard says so (no GitHub
+  messages: see whoop_export.py)
 """
 
 import hashlib
@@ -25,7 +26,6 @@ import requests
 COGNITO_URL = "https://api.prod.whoop.com/auth-service/v3/whoop/"
 COGNITO_UA = ("aws-sdk-swift/1.5.86 ua/2.1 api/cognito_identity_provider#1.5.86 "
               "os/ios#26.3.1 lang/swift#5.10 m/D,N,Z,b")
-ISSUE_LABEL = "whoop-login"
 
 
 class LoginError(Exception):
@@ -74,59 +74,6 @@ def _refresh(refresh_token, client_id):
     raise LoginError(msg)
 
 
-# ───────────────────────── asking for a new login ─────────────────────────
-
-class LoginIssue:
-    """One open GitHub issue while a new login is needed; closed when it works again."""
-
-    def __init__(self):
-        self.on = bool(os.getenv("GITHUB_ACTIONS") and os.getenv("GITHUB_TOKEN"))
-        self.repo = os.getenv("GITHUB_REPOSITORY", "")
-        self.owner = os.getenv("GITHUB_REPOSITORY_OWNER") or self.repo.split("/")[0]
-        self.api = f"https://api.github.com/repos/{self.repo}"
-
-    def _call(self, method, path, **kw):
-        return requests.request(method, f"{self.api}{path}", timeout=30, headers={
-            "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
-            "Accept": "application/vnd.github+json"}, **kw)
-
-    def _open(self):
-        r = self._call("GET", "/issues", params={"state": "open", "labels": ISSUE_LABEL})
-        return [i["number"] for i in r.json()] if r.ok else []
-
-    def ask(self):
-        """Open the issue once; later failed runs stay quiet."""
-        self._quietly(self._ask)
-
-    def done(self):
-        self._quietly(self._done)
-
-    def _quietly(self, fn):
-        """GitHub being unreachable must never break (or hide) the sign-in result."""
-        if not self.on:
-            return
-        try:
-            fn()
-        except (requests.RequestException, ValueError) as e:
-            _log(f"Could not update the login issue: {type(e).__name__}")
-
-    def _ask(self):
-        if self._open():
-            return
-        self._call("POST", "/labels", json={"name": ISSUE_LABEL, "color": "10B981"})
-        self._call("POST", "/issues", json={
-            "title": "🔑 WHOOP يحتاج تسجيل دخول من الماك",
-            "labels": [ISSUE_LABEL],
-            "body": (f"@{self.owner}\n\nانتهى دخول WHOOP والسحب التلقائي واقف.\n\n"
-                     "على الماك افتح **WHOOP Login.command** وسجل دخولك في النافذة اللي تطلع. الباقي تلقائي.\n\n"
-                     "لا ترد هنا برمز: الرمز ينكتب في نافذة WHOOP نفسها. وهذي الصفحة تنقفل لحالها لما يرجع السحب.")})
-
-    def _done(self):
-        for n in self._open():
-            self._call("POST", f"/issues/{n}/comments", json={"body": "✓ تم. رجع السحب التلقائي يشتغل."})
-            self._call("PATCH", f"/issues/{n}", json={"state": "closed"})
-
-
 # ───────────────────────── public entry ─────────────────────────
 
 def _read_login(text):
@@ -159,7 +106,7 @@ def get_access_token(store: Path):
     if saved:
         tries.append(("saved login", saved, saved.get("seed")))
 
-    issue, refused = LoginIssue(), "no saved login"
+    refused = "no saved login"
     for name, login, used_seed in tries:
         try:
             res = _refresh(login["refresh_token"], login["client_id"])
@@ -171,8 +118,6 @@ def get_access_token(store: Path):
                       "client_id": login["client_id"], "seed": used_seed,
                       "renewed": f"{datetime.now():%Y-%m-%d}"})
         _log(f"Signed in with the {name} ✓")
-        issue.done()
         return res["AccessToken"]
 
-    issue.ask()
     raise LoginExpired(f"WHOOP needs a new login from the Mac ({refused})")

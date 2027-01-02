@@ -265,8 +265,12 @@ function render(data){
   const g = new Date(data.meta.generated.replace(" ", "T") + ":00Z");
   const when = isNaN(g) ? data.meta.generated : g.toLocaleString("en-GB", {timeZone:"Asia/Riyadh", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit", hour12:false});
   $("#meta").innerHTML = `آخر تحديث <span class="num">${when}</span> · <span class="num">${nf(data.meta.days)}</span> يوم بيانات`;
-  const a = D.alerts || [];
-  $("#alerts").innerHTML = a.length ? `<div class="alert">⚠ قراءة اليوم بعيدة عن معدلك: ${a.map(x => `<b>${x.metric}</b> ${N(x.value,1)} (معدلك ${N(x.avg,1)})`).join(" · ")}</div>` : "";
+  const a = D.alerts || [], since = `<b>${dlong(data.meta.last)}</b>`;
+  const stopped = {
+    expired: `<div class="alert">⚠ دخول WHOOP انتهى وبياناته واقفة من ${since}. على الماك افتح التنزيلات ثم <bdi>WHOOP-Login</bdi> واضغط مرتين على <bdi>WHOOP Login.command</bdi> وسجل دخولك.</div>`,
+    unreachable: `<div class="alert">⚠ WHOOP ما رد في آخر محاولة. آخر بيانات من ${since} والسحب يحاول مرة ثانية لحاله.</div>`,
+  }[data.meta.whoop] || "";
+  $("#alerts").innerHTML = stopped + (a.length ? `<div class="alert">⚠ قراءة اليوم بعيدة عن معدلك: ${a.map(x => `<b>${x.metric}</b> ${N(x.value,1)} (معدلك ${N(x.avg,1)})`).join(" · ")}</div>` : "");
   renderCards();
 }
 
