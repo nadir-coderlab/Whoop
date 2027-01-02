@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  issues: write               # stop_notice.py
 
 concurrency:
   group: whoop-sync
@@ -121,3 +122,8 @@ jobs:
           git add -A && git commit -qm "dashboard $(date -u +%F)"
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
           echo "Published → https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+
+      - name: Email the owner once if WHOOP stopped
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python stop_notice.py --data data

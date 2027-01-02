@@ -357,6 +357,34 @@ class SavedLoginClient(WhoopClient):
             raise LoginError(f"WHOOP did not answer after sign-in: {type(e).__name__}")
 
 
+def download(client, args, raw: Path):
+    log("Signed in ✓")
+    end = date.fromisoformat(args.end) if args.end else date.today()
+    start_file = raw / "start_date.txt"
+    if args.start:
+        start = date.fromisoformat(args.start)
+    elif start_file.exists() and (raw / "start_probe_v2").exists():
+        start = date.fromisoformat(start_file.read_text().strip())
+    else:
+        start = detect_start(client, end)
+    start_file.parent.mkdir(parents=True, exist_ok=True)
+    start_file.write_text(str(start))
+    (raw / "start_probe_v2").write_text("1")
+    log(f"Range: {start} → {end}  ({(end - start).days + 1} days)")
+
+    pull_cycles(client, start, end, raw)
+    cycles = all_cycles(raw)
+    pull_sleep_events(client, cycles, raw)
+    try:
+        save_json(raw / "sports_history.json", call(client.get_sports_history))
+    except RuntimeError:
+        pass
+    if not args.no_hr:
+        pull_hr(client, start, end, 60, raw)
+        if args.hr6_days > 0:
+            pull_hr(client, max(start, end - timedelta(days=args.hr6_days - 1)), end, 6, raw)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Full WHOOP data export")
     ap.add_argument("--start", help="YYYY-MM-DD (default: auto-detect first day)")
@@ -386,36 +414,20 @@ def main():
             if not any((raw / "cycles").glob("*.json")):       # nothing saved to show either
                 gh_error(f"Sign-in failed: {e}")
                 raise SystemExit(1)
-            # Not a failed run: GitHub would email the owner every time. Keep the saved data on the page.
+            # Not a failed run: GitHub would email the owner every time. Keep the saved data on the
+            # page; stop_notice.py sends the one email.
             status.write_text("expired" if isinstance(e, LoginExpired) else "unreachable")
             log(f"No new WHOOP data: {e}")
 
     if client:
-        log("Signed in ✓")
-        end = date.fromisoformat(args.end) if args.end else date.today()
-        start_file = raw / "start_date.txt"
-        if args.start:
-            start = date.fromisoformat(args.start)
-        elif start_file.exists() and (raw / "start_probe_v2").exists():
-            start = date.fromisoformat(start_file.read_text().strip())
-        else:
-            start = detect_start(client, end)
-        start_file.parent.mkdir(parents=True, exist_ok=True)
-        start_file.write_text(str(start))
-        (raw / "start_probe_v2").write_text("1")
-        log(f"Range: {start} → {end}  ({(end - start).days + 1} days)")
-
-        pull_cycles(client, start, end, raw)
-        cycles = all_cycles(raw)
-        pull_sleep_events(client, cycles, raw)
         try:
-            save_json(raw / "sports_history.json", call(client.get_sports_history))
-        except RuntimeError:
-            pass
-        if not args.no_hr:
-            pull_hr(client, start, end, 60, raw)
-            if args.hr6_days > 0:
-                pull_hr(client, max(start, end - timedelta(days=args.hr6_days - 1)), end, 6, raw)
+            download(client, args, raw)
+            (raw / "last_ok").write_text(str(time.time()))
+        except Exception as e:
+            if not any((raw / "cycles").glob("*.json")):
+                raise
+            status.write_text("unreachable")
+            log(f"Download stopped: {type(e).__name__}: {str(e)[:200]}")
 
     log("Building CSV files...")
     build_csvs(raw, out / "csv", tz)
