@@ -44,7 +44,7 @@ class Auth(unittest.TestCase):
         self.store = Path(self.dir.name) / "raw" / "auth.json"
 
     def run_with(self, whoop, secret=LOGIN):
-        with mock.patch.dict(os.environ, {"WHOOP_LOGIN": secret, "GITHUB_ACTIONS": ""}), \
+        with mock.patch.dict(os.environ, {"WHOOP_LOGIN": secret}), \
              mock.patch.object(wa.requests, "post", whoop.post):
             return wa.get_access_token(self.store)
 
@@ -73,36 +73,13 @@ class Auth(unittest.TestCase):
         self.run_with(w)
         self.assertEqual(w.seen, [("seed-1", "web")])
 
-    def test_expired_asks_once_and_outage_does_not_ask(self):
-        calls = []
-        open_issues = []
-
-        def gh(method, url, **kw):
-            calls.append((method, url.rsplit("Whoop", 1)[1]))
-            if method == "GET":
-                return Reply(200, list(open_issues))
-            if url.endswith("/issues"):
-                open_issues.append({"number": 7})
-            return Reply(201, {})
-
-        env = {"WHOOP_LOGIN": LOGIN, "GITHUB_ACTIONS": "true", "GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/Whoop"}
-        with mock.patch.dict(os.environ, env), mock.patch.object(wa.requests, "request", gh):
-            with mock.patch.object(wa.requests, "post", FakeWhoop().post):
-                for _ in range(2):
-                    self.assertRaises(wa.LoginExpired, wa.get_access_token, self.store)
-            self.assertEqual(calls.count(("POST", "/issues")), 1)
-            self.assertFalse(self.store.exists())
-
-            calls.clear()
-            with mock.patch.object(wa.requests, "post", lambda *a, **k: Reply(503, {})):
-                with self.assertRaises(wa.LoginError) as e:
-                    wa.get_access_token(self.store)
-            self.assertNotIsInstance(e.exception, wa.LoginExpired)
-            self.assertEqual(calls, [])
-
-            with mock.patch.object(wa.requests, "post", FakeWhoop("seed-1").post):
-                wa.get_access_token(self.store)
-            self.assertIn(("PATCH", "/issues/7"), calls)
+    def test_expired_login_is_told_apart_from_an_outage(self):
+        self.assertRaises(wa.LoginExpired, self.run_with, FakeWhoop())
+        self.assertFalse(self.store.exists())
+        down = mock.Mock(post=lambda *a, **k: Reply(503, {}))
+        with self.assertRaises(wa.LoginError) as e:
+            self.run_with(down)
+        self.assertNotIsInstance(e.exception, wa.LoginExpired)
 
 
 if __name__ == "__main__":

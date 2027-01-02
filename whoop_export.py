@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 try:
     import pandas as pd
     from whoop_data import WhoopClient, get_sport_name, disable_logging
-    from whoop_auth import get_access_token, LoginError
+    from whoop_auth import get_access_token, LoginError, LoginExpired
 except ImportError:
     sys.exit("Missing packages. Run:  pip install whoop-data pandas")
 
@@ -351,7 +351,10 @@ class SavedLoginClient(WhoopClient):
 
     def authenticate(self):
         self.access_token = get_access_token(self.token_store)
-        self._get_user_id()
+        try:
+            self._get_user_id()
+        except Exception as e:
+            raise LoginError(f"WHOOP did not answer after sign-in: {type(e).__name__}")
 
 
 def main():
@@ -369,16 +372,26 @@ def main():
     raw = out / "raw"
     tz = ZoneInfo(args.tz)
 
+    # Why there is no new WHOOP data this time ("expired" / "unreachable"); the dashboard shows it.
+    status = out / "whoop.status"
+    status.unlink(missing_ok=True)
+    client = None
+
     if not args.csv_only:
         disable_logging()
         log("Signing in...")
         try:
             client = SavedLoginClient(raw / "auth.json")
         except LoginError as e:
-            gh_error(f"Sign-in failed: {e}")
-            raise SystemExit(1)
-        log("Signed in ✓")
+            if not any((raw / "cycles").glob("*.json")):       # nothing saved to show either
+                gh_error(f"Sign-in failed: {e}")
+                raise SystemExit(1)
+            # Not a failed run: GitHub would email the owner every time. Keep the saved data on the page.
+            status.write_text("expired" if isinstance(e, LoginExpired) else "unreachable")
+            log(f"No new WHOOP data: {e}")
 
+    if client:
+        log("Signed in ✓")
         end = date.fromisoformat(args.end) if args.end else date.today()
         start_file = raw / "start_date.txt"
         if args.start:

@@ -631,12 +631,15 @@ def main():
     ap.add_argument("--csv", default="whoop_export/csv")
     ap.add_argument("--out", default="site")
     ap.add_argument("--scale", default=None, help="data/scale/weights.json from scale.py (optional)")
+    ap.add_argument("--status", default=None, help="data/whoop.status from whoop_export.py (optional)")
     ap.add_argument("--password", default=os.getenv("DASHBOARD_PASSWORD"))
     ap.add_argument("--plain", action="store_true", help="also write unencrypted data.json (local testing only)")
     a = ap.parse_args()
     if not a.password:
         raise SystemExit("Set DASHBOARD_PASSWORD (or --password)")
     data = build(Path(a.csv), a.scale)
+    if a.status and Path(a.status).exists():
+        data["meta"]["whoop"] = Path(a.status).read_text().strip()
     if len(a.password) < 12:
         # The encrypted file is public: a short password can be brute-forced, so keep the
         # minute-level detail out of it until a long passphrase is set.

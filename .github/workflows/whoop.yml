@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
 
 concurrency:
   group: whoop-sync
@@ -75,7 +74,6 @@ jobs:
         env:
           WHOOP_LOGIN: ${{ secrets.WHOOP_LOGIN }}
           WHOOP_START: ${{ vars.WHOOP_START }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           ARGS="--out data --hr6-days 0"
           if [ -n "$WHOOP_START" ]; then ARGS="$ARGS --start $WHOOP_START"; fi
@@ -109,7 +107,7 @@ jobs:
       - name: Build encrypted dashboard data
         env:
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
-        run: python analyze.py --csv data/csv --scale data/scale/weights.json --out site
+        run: python analyze.py --csv data/csv --scale data/scale/weights.json --status data/whoop.status --out site
 
       - name: Publish to GitHub Pages (gh-pages branch)
         run: |
