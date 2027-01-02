@@ -9,8 +9,6 @@ on:
     types: [scale]
   push:
     branches: [main]
-  issue_comment:               # the owner replied «جاهز» on the WHOOP login issue → start sign-in right away
-    types: [created]
 
 permissions:
   contents: write
@@ -22,12 +20,6 @@ concurrency:
 
 jobs:
   sync:
-    # Issue comments only count when the owner writes «جاهز» on the login issue.
-    if: >-
-      github.event_name != 'issue_comment' || (
-        contains(github.event.issue.labels.*.name, 'whoop-login') &&
-        github.event.comment.user.login == github.repository_owner &&
-        (contains(github.event.comment.body, 'جاهز') || contains(github.event.comment.body, 'ready')))
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -36,13 +28,11 @@ jobs:
 
       - name: Check secrets
         env:
-          U: ${{ secrets.WHOOP_USERNAME }}
-          P: ${{ secrets.WHOOP_PASSWORD }}
+          L: ${{ secrets.WHOOP_LOGIN }}
           D: ${{ secrets.DASHBOARD_PASSWORD }}
         run: |
           missing=""
-          [ -z "$U" ] && missing="$missing WHOOP_USERNAME"
-          [ -z "$P" ] && missing="$missing WHOOP_PASSWORD"
+          [ -z "$L" ] && missing="$missing WHOOP_LOGIN"
           [ -z "$D" ] && missing="$missing DASHBOARD_PASSWORD"
           if [ -n "$missing" ]; then echo "::error::Add these repository secrets:$missing"; exit 1; fi
 
@@ -83,8 +73,7 @@ jobs:
 
       - name: Pull new WHOOP data
         env:
-          WHOOP_USERNAME: ${{ secrets.WHOOP_USERNAME }}
-          WHOOP_PASSWORD: ${{ secrets.WHOOP_PASSWORD }}
+          WHOOP_LOGIN: ${{ secrets.WHOOP_LOGIN }}
           WHOOP_START: ${{ vars.WHOOP_START }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |

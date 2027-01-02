@@ -23,7 +23,6 @@ Re-running is safe: finished days are skipped, only new/missing data is pulled.
 """
 
 import argparse
-import getpass
 import json
 import os
 import sys
@@ -35,7 +34,7 @@ from zoneinfo import ZoneInfo
 try:
     import pandas as pd
     from whoop_data import WhoopClient, get_sport_name, disable_logging
-    from whoop_auth import get_tokens, LoginError
+    from whoop_auth import get_access_token, LoginError
 except ImportError:
     sys.exit("Missing packages. Run:  pip install whoop-data pandas")
 
@@ -343,12 +342,15 @@ def gh_error(msg):
     print(f"::error title=WHOOP::{msg}" if os.getenv("GITHUB_ACTIONS") else f"ERROR: {msg}", flush=True)
 
 
-class CognitoWhoopClient(WhoopClient):
-    """whoop-data client that signs in through WHOOP's current Cognito flow (see whoop_auth.py)."""
-    token_store = Path("auth.json")
+class SavedLoginClient(WhoopClient):
+    """whoop-data client that uses the login saved from the Mac browser (see whoop_auth.py)."""
+
+    def __init__(self, token_store: Path):
+        self.token_store = token_store
+        super().__init__(username="-", password="-")     # the library insists on both; neither is used
 
     def authenticate(self):
-        self.access_token, self.refresh_token = get_tokens(self.username, self.password, self.token_store)
+        self.access_token = get_access_token(self.token_store)
         self._get_user_id()
 
 
@@ -369,12 +371,9 @@ def main():
 
     if not args.csv_only:
         disable_logging()
-        email = (os.getenv("WHOOP_USERNAME") or input("WHOOP email: ")).strip()
-        pwd = (os.getenv("WHOOP_PASSWORD") or getpass.getpass("WHOOP password (hidden): ")).strip("\r\n")
         log("Signing in...")
-        CognitoWhoopClient.token_store = raw / "auth.json"
         try:
-            client = CognitoWhoopClient(username=email, password=pwd)
+            client = SavedLoginClient(raw / "auth.json")
         except LoginError as e:
             gh_error(f"Sign-in failed: {e}")
             raise SystemExit(1)
