@@ -9,8 +9,8 @@ normal Chrome window (mac-login/whoop-login.mjs), and the script keeps that logi
 - WHOOP replaces the refresh token on every use, so the new one is written to
   data/raw/auth.json before anything else happens. That file only ever leaves the
   machine inside the encrypted vault (see vault.py), never in git.
-- when WHOOP ends the login, LoginExpired is raised and the dashboard says so (no GitHub
-  messages: see whoop_export.py)
+- when WHOOP ends the login, LoginExpired is raised; the dashboard says so and the owner
+  gets one email (see stop_notice.py)
 """
 
 import hashlib
