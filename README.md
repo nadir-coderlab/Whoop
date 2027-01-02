@@ -16,7 +16,7 @@
 | الكود | هذا المستودع | عام (ما فيه أي بيانات) |
 | بياناتك الخام | GitHub Actions cache كملف واحد مشفر AES-256 | محد |
 | ملف الصفحة | GitHub Pages مشفر AES-256 | ما ينفتح إلا بكلمة المرور |
-| إيميل WHOOP وباسورده | GitHub Secrets | محد (حتى أنت ما تقدر تقراها بعد الحفظ) |
+| دخول WHOOP (بدون الباسورد) | GitHub Secrets ثم الملف المشفر | محد (حتى أنت ما تقدر تقراه بعد الحفظ) |
 
 المستودع ما ينحفظ فيه أي رقم صحي. ولو انمسح الـ cache في يوم التشغيل الجاي يسحب كل تاريخك من جديد.
 
@@ -77,11 +77,16 @@
 
 | الاسم | القيمة |
 |---|---|
-| `WHOOP_USERNAME` | إيميل WHOOP |
-| `WHOOP_PASSWORD` | باسورد WHOOP |
+| `WHOOP_LOGIN` | ينحط لحاله من الماك (تحت: «دخول WHOOP من الماك») |
 | `DASHBOARD_PASSWORD` | كلمة مرور الصفحة (طويلة: 4 كلمات أو أكثر) |
 
-لو تدخل WHOOP بحساب Apple أو Google سوّ "نسيت كلمة المرور" من موقع WHOOP وحط باسورد.
+#### دخول WHOOP من الماك
+WHOOP ما عاد يقبل الإيميل والباسورد من سكربت: يبي متصفح حقيقي. عشان كذا الدخول من الماك:
+1. افتح `mac-login/WHOOP Login.command` (يحتاج Chrome وNode 22 أو أحدث و`gh` مسجل دخوله)
+2. سجل دخولك في نافذة WHOOP اللي تطلع: الإيميل والباسورد والرمز
+3. النافذة تنقفل لحالها، والدخول ينتقل إلى `WHOOP_LOGIN` والسحب يبدأ
+
+السكربت ما يشوف الباسورد ولا الرمز. ولما ينهي WHOOP الدخول (غالباً كل شهر تقريباً) تنفتح صفحة في Issues تذكرك تعيد الخطوات.
 
 ### 2. تفعيل الصفحة
 **Settings ← Pages ← Build and deployment ← Source: GitHub Actions**
@@ -109,7 +114,7 @@
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python3 whoop_export.py --out data
+python3 whoop_export.py --out data        # يحتاج WHOOP_LOGIN أو data/raw/auth.json
 DASHBOARD_PASSWORD="كلمة المرور" python3 analyze.py --csv data/csv --out site
 cd site && python3 -m http.server 8000
 ```
@@ -122,6 +127,9 @@ cd site && python3 -m http.server 8000
 |---|---|
 | `whoop_export.py` | يسحب البيانات من WHOOP ويحولها CSV |
 | `analyze.py` | يحسب التحليلات ويشفرها في `site/data.enc.json` |
+| `whoop_auth.py` | يجدد دخول WHOOP المحفوظ وينبهك لو انتهى |
+| `mac-login/` | تسجيل دخول WHOOP من متصفح الماك |
+| `tests/` | اختبارات الدخول ببيانات وهمية |
 | `vault.py` | يشفر البيانات الخام ويفكها بين التشغيلات |
 | `site/index.html` | الصفحة (تفك التشفير في المتصفح) |
 | `.github/workflows/whoop.yml` | التشغيل اليومي |
